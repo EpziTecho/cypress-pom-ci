@@ -1,0 +1,26 @@
+{
+  "name": "cypress-pom-ci",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  
+  "scripts": {
+    "cy:open": "cypress open",
+    "cy:run": "cypress run",
+    "test:smoke": "cypress run --browser chrome --spec \"cypress/e2e/smoke/**/*.cy.js\"",
+    "test:regression": "cypress run --browser chrome --spec \"cypress/e2e/regression/**/*.cy.js\"",
+    "test:all": "cypress run --browser chrome"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "cypress": "^15.18.1"
+  },
+  "engines": {
+  "node": ">=24 <25",
+  "npm": ">=10"
+}
+  
+}

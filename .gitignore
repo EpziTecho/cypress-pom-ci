@@ -1,0 +1,15 @@
+node_modules/
+
+cypress/screenshots/
+cypress/videos/
+cypress/downloads/
+
+
+reports/
+allure-report/
+allure-results/
+
+.env
+-env.*
+!.env.example
+

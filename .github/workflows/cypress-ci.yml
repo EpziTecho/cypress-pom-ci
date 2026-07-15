@@ -1,0 +1,89 @@
+name: Cypress CI
+
+on:
+    workflow_dispatch:
+
+    pull_request:
+        branches:
+            - main
+
+    push:
+        branches:
+            - main
+
+permissions:
+    contents: read
+
+concurrency:
+    group: cypress-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    smoke-tests:
+        name: Smoke Tests
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Configure Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+
+            - name: Run Cypress smoke tests
+              uses: cypress-io/github-action@v7
+              with:
+                  browser: chrome
+                  spec: "cypress/e2e/smoke/**/*.cy.js"
+                  summary-title: Cypress Smoke Results
+
+            - name: Upload smoke evidence
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: cypress-smoke-evidence-${{ github.run_attempt }}
+                  path: |
+                      cypress/screenshots
+                      cypress/videos
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+    regression-tests:
+        name: Regression Tests
+        needs:
+            - smoke-tests
+
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+
+            - name: Configure Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+
+            - name: Run Cypress regression tests
+              uses: cypress-io/github-action@v7
+              with:
+                  browser: chrome
+                  spec: "cypress/e2e/regression/**/*.cy.js"
+                  summary-title: Cypress Regression Results
+
+            - name: Upload regression evidence
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: cypress-regression-evidence-${{ github.run_attempt }}
+                  path: |
+                      cypress/screenshots
+                      cypress/videos
+                  if-no-files-found: ignore
+                  retention-days: 7
