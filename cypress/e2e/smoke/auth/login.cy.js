@@ -8,7 +8,7 @@ describe("[SMOKE] Autenticacion de usuarios", () => {
 
     it("AUTH-001 Debe iniciar sesion con credenciales validas", () => {
         cy.fixture("users").then(({ validUser }) => {
-            loginPage.clickLogin(validUser.username, validUser.password);
+            loginPage.login(validUser.username, validUser.password);
         });
 
         inventoryPage.validateInventoryPage();
