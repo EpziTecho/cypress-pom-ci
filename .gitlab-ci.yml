@@ -1,52 +1,85 @@
+# =========================================================
+# CREACIÓN DEL PIPELINE
+# =========================================================
+
 workflow:
   rules:
-    # Pipeline cuando se crea o actualiza un Merge Request
+    # Se crea cuando abres o actualizas un Merge Request
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
-    # Pipeline cuando se realiza push a develop o main
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH == "main"'
-
-    # Pipeline programado
+    # Se crea para regresiones programadas
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
 
-    # Ejecución manual desde GitLab
+    # Se crea manualmente desde Build > Pipelines
     - if: '$CI_PIPELINE_SOURCE == "web"'
+
+    # Se crea cuando hay push directo a develop o main
+    - if: >
+        $CI_PIPELINE_SOURCE == "push" &&
+        ($CI_COMMIT_BRANCH == "develop" ||
+        $CI_COMMIT_BRANCH == "main")
+
+    # No crear pipelines para otros eventos
+    - when: never
+
+
+# =========================================================
+# ETAPAS
+# =========================================================
 
 stages:
   - validate
   - smoke
   - regression
 
+
+# =========================================================
+# VARIABLES NO SENSIBLES
+# =========================================================
+
 variables:
+  # Caché de npm dentro del proyecto
   npm_config_cache: "$CI_PROJECT_DIR/.npm"
+
+  # Caché del binario de Cypress
   CYPRESS_CACHE_FOLDER: "$CI_PROJECT_DIR/.cache/Cypress"
 
-  # Inicialmente usaremos SauceDemo
+  # Entorno sobre el que se ejecutan las pruebas
   TEST_BASE_URL: "https://www.saucedemo.com"
+
+
+# =========================================================
+# CONFIGURACIÓN COMÚN
+# =========================================================
 
 default:
   image:
     name: cypress/browsers:22.15.0
     entrypoint: [""]
 
+  # Cancela un pipeline anterior cuando llega uno más reciente
+  interruptible: true
+
   cache:
     key:
       files:
         - package-lock.json
+
     paths:
       - .npm/
       - .cache/Cypress/
+
     policy: pull-push
 
   before_script:
     - node --version
     - npm --version
-    - npm ci --cache .npm --prefer-offline
+    - npm ci --cache "$npm_config_cache" --prefer-offline
 
-# ---------------------------------------------------------
-# ETAPA 1: Validación
-# ---------------------------------------------------------
+
+# =========================================================
+# ETAPA 1: VALIDACIÓN DE CYPRESS
+# =========================================================
 
 validate_cypress:
   stage: validate
@@ -55,25 +88,30 @@ validate_cypress:
     - npx cypress verify
     - npx cypress info
 
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-    - if: '$CI_PIPELINE_SOURCE == "web"'
 
-# ---------------------------------------------------------
-# ETAPA 2: Smoke tests
-# ---------------------------------------------------------
+# =========================================================
+# ETAPA 2: SMOKE TESTS
+# =========================================================
 
 cypress_smoke:
   stage: smoke
 
   script:
+    # Verificar que las variables existen sin mostrar sus valores
+    - 'test -n "$CYPRESS_USER_EMAIL" || (echo "ERROR: falta configurar CYPRESS_USER_EMAIL" && exit 1)'
+    - 'test -n "$CYPRESS_USER_PASSWORD" || (echo "ERROR: falta configurar CYPRESS_USER_PASSWORD" && exit 1)'
+
+    # Crear directorio para los reportes
+    - mkdir -p reports
+
+    # Ejecutar smoke tests
     - >
       npm run test:smoke --
       --browser chrome
       --config "baseUrl=$TEST_BASE_URL"
+      --reporter junit
+      --reporter-options
+      "mochaFile=reports/smoke-[hash].xml,toConsole=true"
 
   artifacts:
     when: always
@@ -86,32 +124,32 @@ cypress_smoke:
 
     reports:
       junit:
-        - reports/junit-*.xml
+        - reports/smoke-*.xml
 
-  rules:
-    # Smoke obligatorio para Merge Requests
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
-    # También se ejecuta después de integrar código
-    - if: '$CI_COMMIT_BRANCH == "develop"'
-    - if: '$CI_COMMIT_BRANCH == "main"'
-
-    # Permite ejecutarlo en pipelines programados o manuales
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-
-# ---------------------------------------------------------
-# ETAPA 3: Regresión
-# ---------------------------------------------------------
+# =========================================================
+# ETAPA 3: REGRESSION TESTS
+# =========================================================
 
 cypress_regression:
   stage: regression
 
   script:
+    # Verificar que las variables existen sin mostrar sus valores
+    - 'test -n "$CYPRESS_USER_EMAIL" || (echo "ERROR: falta configurar CYPRESS_USER_EMAIL" && exit 1)'
+    - 'test -n "$CYPRESS_USER_PASSWORD" || (echo "ERROR: falta configurar CYPRESS_USER_PASSWORD" && exit 1)'
+
+    # Crear directorio para los reportes
+    - mkdir -p reports
+
+    # Ejecutar regresión
     - >
       npm run test:regression --
       --browser chrome
       --config "baseUrl=$TEST_BASE_URL"
+      --reporter junit
+      --reporter-options
+      "mochaFile=reports/regression-[hash].xml,toConsole=true"
 
   artifacts:
     when: always
@@ -124,18 +162,22 @@ cypress_regression:
 
     reports:
       junit:
-        - reports/junit-*.xml
+        - reports/regression-*.xml
 
   rules:
-    # Regresión automática al integrar a main
-    - if: '$CI_COMMIT_BRANCH == "main"'
-
-    # Regresión nocturna
+    # Regresión automática en pipelines programados
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
 
-    # Ejecución manual desde GitLab
+    # Regresión automática después de un push a main
+    - if: >
+        $CI_PIPELINE_SOURCE == "push" &&
+        $CI_COMMIT_BRANCH == "main"
+
+    # En un pipeline iniciado desde la interfaz,
+    # la regresión requiere que alguien pulse el botón Play
     - if: '$CI_PIPELINE_SOURCE == "web"'
       when: manual
       allow_failure: false
 
+    # No ejecutar regresión en develop ni en Merge Requests
     - when: never
