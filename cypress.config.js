@@ -6,8 +6,13 @@ module.exports = defineConfig({
     screenshotOnRunFailure: true,
 
     retries: {
-        runMode: 2,
+        runMode: 1, 
         openMode: 0,
+    },
+    reporter :"junit",
+    reporterOptions:{
+        mochaFile: "reportes/junit-[hash].xml",
+        toConsole:true,
     },
 
     defaultCommandTimeout: 10000, // Tiempo de espera predeterminado para comandos en milisegundos
